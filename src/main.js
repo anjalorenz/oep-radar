@@ -5,7 +5,7 @@ const SCALE_MAX = 5;
 
 const state = {
   schema: null,
-  values: {}
+  values: {},
   disabledBausteine: new Set(),
   disabledDimensions: new Set()
 };
@@ -65,7 +65,14 @@ function applyPreset(name) {
 
 function dimensionValue(dim) {
   const value = state.values[dim.id];
-  if (dim.type !== "multi") return value;
+
+  if (dim.type !== "multi") {
+    return typeof value === "number" ? value : SCALE_MIN;
+  }
+
+  if (!value || !Array.isArray(value.selected)) {
+    return SCALE_MIN;
+  }
 
   const total = dim.options.length;
   const fraction = total ? value.selected.length / total : 0;
@@ -263,18 +270,19 @@ function getRadarAxes() {
 function renderProfile() {
   const card = document.getElementById("profile-card");
   const sorted = activeBausteinScores().sort((a, z) => z.v - a.v);
-const idx = overallIndex(sorted);
-if (idx === null) {
-  card.textContent = "Keine Dimensionen für die Auswertung ausgewählt.";
-  return;}
+  const idx = overallIndex(sorted);
+  if (idx === null) {
+    card.textContent = "Keine Dimensionen für die Auswertung ausgewählt.";
+    return;
+  }
   const top = sorted.slice(0, 2);
   const low = sorted.slice(-2).reverse();
   card.innerHTML = `
-    <div class="index">${idx}<span class="unit"> / 100 Gesamtindex</span></div>
+    <div class="index">${formatScore(idx)}<span class="unit"> / 5 Gesamtindex</span></div>
     <p style="margin:.4rem 0 .2rem">Stärkste Bausteine</p>
-    <ul>${top.map(t => `<li>${t.b.title} – ${Math.round(t.v)}</li>`).join("")}</ul>
+    <ul>${top.map(t => `<li>${t.b.title} – ${formatScore(t.v)}</li>`).join("")}</ul>
     <p style="margin:.4rem 0 .2rem">Bausteine mit Entwicklungspotenzial</p>
-    <ul>${low.map(t => `<li>${t.b.title} – ${Math.round(t.v)}</li>`).join("")}</ul>
+    <ul>${low.map(t => `<li>${t.b.title} – ${formatScore(t.v)}</li>`).join("")}</ul>
   `;
 }
 
@@ -289,17 +297,30 @@ function update() {
 function encodeState() {
   const obj = {};
   for (const [k, v] of Object.entries(state.values)) {
-    if (typeof v === "number") obj[k] = v;
-    else if (v && Array.isArray(v.selected) && v.selected.length) obj[k] = v.selected;
+    if (typeof v === "number") {
+      obj[k] = v;
+    } else if (v && Array.isArray(v.selected) && v.selected.length) {
+      obj[k] = v.selected;
+    }
   }
-  const json = JSON.stringify(obj);
-  return btoa(unescape(encodeURIComponent(json)));
+
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary);
 }
+
 function decodeState(s) {
   try {
-    const json = decodeURIComponent(escape(atob(s)));
+    const binary = atob(s);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
     return JSON.parse(json);
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 function syncURL() {
   const enc = encodeState();
@@ -362,7 +383,13 @@ function wireToolbar() {
       generated: new Date().toISOString(),
       values: state.values,
       bausteinScores: Object.fromEntries(
-        state.schema.bausteine.map(b => [b.id, Math.round(bausteinValue(b))])
+        state.schema.bausteine.map(b => {
+          const score = bausteinValue(b);
+          return [
+            b.id,
+            score === null ? null : Math.round(score * 10) / 10
+          ];
+        })
       ),
       overall: overallIndex()
     };
