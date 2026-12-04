@@ -1,14 +1,19 @@
 import { renderRadar, svgToPngBlob } from "./radar.js";
 
+const SCALE_MIN = 1;
+const SCALE_MAX = 5;
+
 const state = {
   schema: null,
-  values: {}      // { dimensionId: number 0-100 OR { selected: [optionIds], slider?: number } }
+  values: {}
+  disabledBausteine: new Set(),
+  disabledDimensions: new Set()
 };
 
 const PRESETS = {
-  frontal: { default: 15 },
-  offen:   { default: 85 },
-  misch:   { default: 50 }
+  frontal: { default: 15, slider: 2 },
+  offen:   { default: 85, slider: 4 },
+  misch:   { default: 50, slider: 3 }
 };
 
 async function loadSchema() {
@@ -20,11 +25,13 @@ function defaultValue(dim) {
   if (dim.type === "multi") {
     return { selected: [] };
   }
-  return 50;
+  return 3;
 }
 
 function initState() {
   state.values = {};
+  state.disabledBausteine.clear();
+  state.disabledDimensions.clear();
   for (const b of state.schema.bausteine) {
     for (const d of b.dimensions) {
       state.values[d.id] = defaultValue(d);
@@ -39,7 +46,7 @@ function applyPreset(name) {
   for (const b of state.schema.bausteine) {
     for (const d of b.dimensions) {
       if (d.type === "slider") {
-        state.values[d.id] = p.default;
+        state.values[d.id] = p.slider;
       } else if (d.type === "multi") {
         const all = d.options.map(o => o.id);
         if (p.default >= 75) state.values[d.id] = { selected: all };
@@ -107,8 +114,8 @@ function renderDimension(d) {
   if (d.type === "slider") {
     const input = document.createElement("input");
     input.type = "range";
-    input.min = "0";
-    input.max = "100";
+    input.min = SCALE_MIN;
+    input.max = SCALE_MAX;
     input.step = "1";
     input.value = state.values[d.id];
     input.setAttribute("aria-label", d.label);
