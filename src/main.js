@@ -64,22 +64,40 @@ function applyPreset(name) {
 }
 
 function dimensionValue(dim) {
-  const v = state.values[dim.id];
-  if (dim.type === "multi") {
-    const total = dim.options.length;
-    return total ? Math.round((v.selected.length / total) * 100) : 0;
-  }
-  return v;
+  const value = state.values[dim.id];
+  if (dim.type !== "multi") return value;
+
+  const total = dim.options.length;
+  const fraction = total ? value.selected.length / total : 0;
+  return SCALE_MIN + (SCALE_MAX - SCALE_MIN) * fraction;
+}
+
+function activeDimensions(b) {
+  if (state.disabledBausteine.has(b.id)) return [];
+  return b.dimensions.filter(d => !state.disabledDimensions.has(d.id));
 }
 
 function bausteinValue(b) {
-  const vals = b.dimensions.map(d => dimensionValue(d));
-  return vals.reduce((a, c) => a + c, 0) / vals.length;
+  const values = activeDimensions(b).map(dimensionValue);
+  if (!values.length) return null;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-function overallIndex() {
-  const vals = state.schema.bausteine.map(bausteinValue);
-  return Math.round(vals.reduce((a, c) => a + c, 0) / vals.length);
+function activeBausteinScores() {
+  return state.schema.bausteine
+    .map(b => ({ b, v: bausteinValue(b) }))
+    .filter(({ v }) => v !== null);
+}
+
+function overallIndex(scores = activeBausteinScores()) {
+  if (!scores.length) return null;
+  return scores.reduce((sum, { v }) => sum + v, 0) / scores.length;
+}
+
+function formatScore(value) {
+  return value === null
+    ? "—"
+    : value.toLocaleString("de-DE", { maximumFractionDigits: 1 });
 }
 
 function inclusionCheckbox(disabled, id, label) {
@@ -208,17 +226,18 @@ function renderDimension(d) {
   return wrap;
 }
 
+
 function updateValueLabels() {
   for (const b of state.schema.bausteine) {
+    const score = bausteinValue(b);
     const el = document.querySelector(`[data-baustein="${b.id}"]`);
-    if (el) el.textContent = `${Math.round(bausteinValue(b))} / 100`;
+    if (el) el.textContent = score === null ? "—" : `${formatScore(score)} / 5`;
+
+    const active = new Set(activeDimensions(b).map(d => d.id));
     for (const d of b.dimensions) {
-      const v = document.querySelector(`[data-value-for="${d.id}"]`);
-      if (!v) continue;
-      if (d.type === "multi") {
-        v.textContent = `${state.values[d.id].selected.length} / ${d.options.length}`;
-      } else {
-        v.textContent = state.values[d.id];
+      const el = document.querySelector(`[data-value-for="${d.id}"]`);
+      if (el) {
+        el.textContent = active.has(d.id) ? formatScore(dimensionValue(d)) : "—";
       }
     }
   }
@@ -227,26 +246,27 @@ function updateValueLabels() {
 function getRadarAxes() {
   const mode = document.querySelector('input[name="viz-mode"]:checked').value;
   if (mode === "8") {
-    return state.schema.bausteine.map(b => ({
+    return activeBausteinScores().map(({ b, v }) => ({
       label: b.title,
-      value: bausteinValue(b)
+      value: v
     }));
   }
-  const axes = [];
-  for (const b of state.schema.bausteine) {
-    for (const d of b.dimensions) {
-      axes.push({ label: d.label, value: dimensionValue(d) });
-    }
-  }
-  return axes;
+
+  return state.schema.bausteine.flatMap(b =>
+    activeDimensions(b).map(d => ({
+      label: d.label,
+      value: dimensionValue(d)
+    }))
+  );
 }
 
 function renderProfile() {
   const card = document.getElementById("profile-card");
-  const idx = overallIndex();
-  const sorted = [...state.schema.bausteine]
-    .map(b => ({ b, v: bausteinValue(b) }))
-    .sort((a, z) => z.v - a.v);
+  const sorted = activeBausteinScores().sort((a, z) => z.v - a.v);
+const idx = overallIndex(sorted);
+if (idx === null) {
+  card.textContent = "Keine Dimensionen für die Auswertung ausgewählt.";
+  return;}
   const top = sorted.slice(0, 2);
   const low = sorted.slice(-2).reverse();
   card.innerHTML = `
