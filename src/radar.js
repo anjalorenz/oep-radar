@@ -81,7 +81,7 @@ export function renderRadar(container, axes) {
   // Data shape
   const dataPts = axes.map((ax, i) => {
     const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    const r = (radius * Math.max(0, Math.min(100, ax.value))) / 100;
+    const r = radius * Math.max(1, Math.min(5, ax.value)) / 5;
     return polarToXY(cx, cy, r, angle);
   });
   svg.appendChild(el("polygon", {
