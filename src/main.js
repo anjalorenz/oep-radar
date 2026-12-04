@@ -82,6 +82,20 @@ function overallIndex() {
   return Math.round(vals.reduce((a, c) => a + c, 0) / vals.length);
 }
 
+function inclusionCheckbox(disabled, id, label) {
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = !disabled.has(id);
+  checkbox.setAttribute("aria-label", `${label} einbeziehen`);
+  checkbox.addEventListener("click", event => event.stopPropagation());
+  checkbox.addEventListener("change", () => {
+    if (checkbox.checked) disabled.delete(id);
+    else disabled.add(id);
+    update();
+  });
+  return checkbox;
+}
+
 function renderInputs() {
   const container = document.getElementById("bausteine");
   container.innerHTML = "";
@@ -91,6 +105,9 @@ function renderInputs() {
     details.open = true;
     const summary = document.createElement("summary");
     summary.innerHTML = `<span>${b.title}</span><span class="baustein-val" data-baustein="${b.id}"></span>`;
+    summary.querySelector("span").prepend(
+      inclusionCheckbox(state.disabledBausteine, b.id, b.title)," "
+    );
     details.appendChild(summary);
 
     const list = document.createElement("div");
@@ -109,6 +126,9 @@ function renderDimension(d) {
   const labelRow = document.createElement("div");
   labelRow.className = "dim-label";
   labelRow.innerHTML = `<span class="label">${d.label}</span><span class="value" data-value-for="${d.id}"></span>`;
+  labelRow.querySelector(".label").prepend(
+    inclusionCheckbox(state.disabledDimensions, d.id, d.label)," "
+  );
   wrap.appendChild(labelRow);
 
   if (d.type === "slider") {
