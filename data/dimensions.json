@@ -45,10 +45,10 @@
               { "id": "repo", "label": "OER-Repositorium" },
               { "id": "lms", "label": "Lernplattform / LMS" },
               { "id": "homepage", "label": "Eigene Homepage" },
-              { "id": "spotify", "label": "Spotify & Co. (Audio)" },
-              { "id": "video", "label": "YouTube / Vimeo" },
+              { "id": "spotify", "label": "Podcast- oder Audioplattform" },
+              { "id": "video", "label": "Videoplattform" },
               { "id": "social", "label": "Soziale Medien" },
-              { "id": "github", "label": "GitHub / GitLab" }
+              { "id": "github", "label": "Code-Repository" }
             ]
           }
         }
