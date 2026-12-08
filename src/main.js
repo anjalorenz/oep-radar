@@ -304,7 +304,12 @@ function encodeState() {
     }
   }
 
-  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  const bytes = new TextEncoder().encode(JSON.stringify({
+    formatVersion: 2,
+    values: obj,
+    disabledBausteine: [...state.disabledBausteine],
+    disabledDimensions: [...state.disabledDimensions]
+  }));
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
@@ -334,9 +339,44 @@ function loadFromURL() {
   if (!s) return;
   const obj = decodeState(s);
   if (!obj) return;
-  for (const [k, v] of Object.entries(obj)) {
-    if (typeof v === "number") state.values[k] = v;
-    else if (Array.isArray(v)) state.values[k] = { selected: v };
+  const currentFormat = obj.formatVersion === 2;
+  const values = currentFormat ? (obj.values ?? {}) : obj;
+  if (currentFormat) {
+    for (const [key, disabled] of [
+      ["disabledBausteine", state.disabledBausteine],
+      ["disabledDimensions", state.disabledDimensions]
+    ]) {
+      if (Array.isArray(obj[key])) {
+        for (const id of obj[key]) {
+          if (typeof id === "string") disabled.add(id);
+        }
+      }
+    }
+  }
+
+  // Earlier links used either 0–100 or 1–5 without a format version.
+  const legacyScale = !currentFormat && Object.entries(values).some(
+    ([id, value]) => typeof state.values[id] === "number"
+      && Number.isFinite(value)
+      && (value > SCALE_MAX || value === 0)
+  );
+  const optionIds = new Map();
+  for (const b of state.schema.bausteine) {
+    for (const d of b.dimensions) {
+      if (d.options) optionIds.set(d.id, new Set(d.options.map(o => o.id)));
+      if (d.subMulti) {
+        optionIds.set(d.subMulti.id, new Set(d.subMulti.options.map(o => o.id)));
+      }
+    }
+  }
+  for (const [id, value] of Object.entries(values)) {
+    if (!Object.hasOwn(state.values, id)) continue;
+    if (typeof state.values[id] === "number" && Number.isFinite(value)) {
+      const score = legacyScale ? SCALE_MIN + (SCALE_MAX - SCALE_MIN) * value / 100 : value;
+      state.values[id] = Math.max(SCALE_MIN, Math.min(SCALE_MAX, Math.round(score)));
+    } else if (Array.isArray(value) && optionIds.has(id)) {
+      state.values[id] = { selected: [...new Set(value.filter(o => optionIds.get(id).has(o)))] };
+    }
   }
 }
 
@@ -381,7 +421,10 @@ function wireToolbar() {
     const data = {
       version: state.schema.version,
       generated: new Date().toISOString(),
+      scale: { min: SCALE_MIN, max: SCALE_MAX },
       values: state.values,
+      disabledBausteine: [...state.disabledBausteine],
+      disabledDimensions: [...state.disabledDimensions],
       bausteinScores: Object.fromEntries(
         state.schema.bausteine.map(b => {
           const score = bausteinValue(b);

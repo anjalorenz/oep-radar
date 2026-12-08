@@ -28,7 +28,7 @@ function wrapLabel(text, maxChars = 18) {
 }
 
 export function renderRadar(container, axes) {
-  // axes: [{ label, value (0-100) }]
+  // axes: [{ label, value (1-5) }]
   container.innerHTML = "";
   const size = 480;
   const cx = size / 2;
@@ -77,6 +77,17 @@ export function renderRadar(container, axes) {
     });
     svg.appendChild(text);
   });
+
+  for (let level = 1; level <= 5; level++) {
+    const tick = el("text", {
+      x: cx + 5,
+      y: cy - radius * level / 5 - 3,
+      "font-size": 11,
+      fill: "#555"
+    });
+    tick.textContent = level;
+    svg.appendChild(tick);
+  }
 
   // Data shape
   const dataPts = axes.map((ax, i) => {
