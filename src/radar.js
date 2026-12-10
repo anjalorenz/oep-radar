@@ -107,13 +107,38 @@ export function renderRadar(container, axes) {
 }
 
 export function svgToPngBlob(svgEl, scale = 2) {
+  const exportSvg = svgEl.cloneNode(true);
+  const exportProperties = [
+    "fill", "stroke", "stroke-width", "stroke-linejoin",
+    "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline"
+  ];
+  const sourceNodes = svgEl.querySelectorAll("*");
+  exportSvg.querySelectorAll("*").forEach((node, i) => {
+    const style = getComputedStyle(sourceNodes[i]);
+    for (const property of exportProperties) {
+      node.style.setProperty(property, style.getPropertyValue(property));
+    }
+  });
+
+  // Keep the square radar and extend the frame if any labels reach outside it.
+  const view = svgEl.viewBox.baseVal;
+  const bounds = svgEl.getBBox();
+  const padding = 12;
+  const left = Math.floor(Math.min(view.x, bounds.x - padding));
+  const top = Math.floor(Math.min(view.y, bounds.y - padding));
+  const width = Math.ceil(Math.max(view.x + view.width, bounds.x + bounds.width + padding)) - left;
+  const height = Math.ceil(Math.max(view.y + view.height, bounds.y + bounds.height + padding)) - top;
+  exportSvg.setAttribute("viewBox", `${left} ${top} ${width} ${height}`);
+  exportSvg.setAttribute("width", width);
+  exportSvg.setAttribute("height", height);
+
   return new Promise((resolve, reject) => {
-    const xml = new XMLSerializer().serializeToString(svgEl);
+    const xml = new XMLSerializer().serializeToString(exportSvg);
     const svg64 = btoa(unescape(encodeURIComponent(xml)));
     const img = new Image();
     img.onload = () => {
-      const w = svgEl.viewBox.baseVal.width * scale;
-      const h = svgEl.viewBox.baseVal.height * scale;
+      const w = Math.ceil(width * scale);
+      const h = Math.ceil(height * scale);
       const canvas = document.createElement("canvas");
       canvas.width = w;
       canvas.height = h;
